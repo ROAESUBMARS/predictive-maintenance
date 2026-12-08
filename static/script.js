@@ -1077,6 +1077,7 @@ async function runDiagnostic(silent = false) {
     const phoneVal = phoneInput ? phoneInput.value.trim() : '';
     if (emailVal) data.alert_email = emailVal;
     if (phoneVal) data.alert_phone = phoneVal;
+    if (!silent) data.manual_diagnostic = true;
 
     const btn = document.getElementById('run-diagnostic-btn');
     if (!silent) {
@@ -1136,6 +1137,19 @@ async function runDiagnostic(silent = false) {
 
         updateDashboard(result, schedResult);
         updateChartPoint(data.Vibration_g, data.Flow_Rate_lpm, data.Oil_Level_pct);
+
+        if (!silent && result.alert_dispatch && result.alert_dispatch.email_attempted) {
+            const safeEmail = (result.alert_dispatch.recipient_email || emailVal)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+            if (result.alert_dispatch.email_sent) {
+                showToast(`<i class="fa-solid fa-envelope-circle-check"></i> Diagnostic message dispatched to <strong>${safeEmail}</strong>`, 'success', 4500);
+            } else {
+                showToast(`<i class="fa-solid fa-triangle-exclamation"></i> Diagnostic completed, but email delivery to <strong>${safeEmail}</strong> failed. Check SMTP configuration.`, 'warning', 5500);
+            }
+        }
 
     } catch (err) {
         console.error('Diagnostic request exception:', err);

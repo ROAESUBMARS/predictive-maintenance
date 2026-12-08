@@ -3,6 +3,7 @@ from flask_cors import CORS
 import joblib
 import pandas as pd
 import os
+import re
 import logging
 import time
 import threading
@@ -800,6 +801,51 @@ def delete_work_order(wo_number):
     return jsonify({"status": "success", "deleted": wo_number})
 
 
+_EMAIL_RE = re.compile(r"^[^@\s\r\n]+@[^@\s\r\n]+\.[^@\s\r\n]+$")
+
+
+def _handle_alert_dispatch(data: dict, rec: dict):
+    """
+    Validate optional alert recipient fields and dispatch diagnostic/fault
+    messages to any valid email address or phone number provided.
+    """
+    raw_email = data.get("alert_email")
+    raw_phone = data.get("alert_phone")
+    alert_email = raw_email.strip() if isinstance(raw_email, str) else ""
+    alert_phone = raw_phone.strip() if isinstance(raw_phone, str) else ""
+
+    if raw_email is not None and not isinstance(raw_email, str):
+        return None, (jsonify({"error": "Invalid recipient email address."}), 400)
+    if alert_email and not _EMAIL_RE.match(alert_email):
+        return None, (jsonify({"error": "Invalid recipient email address format."}), 400)
+
+    dispatch_info = {
+        "email_attempted": False,
+        "email_sent": False,
+        "sms_attempted": False,
+        "sms_sent": False,
+        "recipient_email": alert_email or None,
+    }
+
+    if alert_email or alert_phone:
+        is_alert_severity = rec.get("severity") in ["warning", "critical"]
+        is_manual_diagnostic = bool(data.get("manual_diagnostic", False))
+        if is_alert_severity or is_manual_diagnostic:
+            email_ok, sms_ok = trigger_fault_alerts(
+                fault_name=rec["fault_name"],
+                severity=rec["severity"],
+                recommendations="\n".join(rec["primary_actions"]),
+                to_email=alert_email or None,
+                to_phone=alert_phone or None,
+            )
+            dispatch_info["email_attempted"] = bool(alert_email)
+            dispatch_info["email_sent"] = bool(email_ok)
+            dispatch_info["sms_attempted"] = bool(alert_phone)
+            dispatch_info["sms_sent"] = bool(sms_ok)
+
+    return dispatch_info, None
+
+
 @app.route("/predict", methods=["POST"])
 @rate_limit(limit=120, period=60)  # Raised to support live telemetry (every 2s = 30 req/min)
 def predict():
@@ -825,24 +871,10 @@ def predict():
         # ── AI Recommendation Engine ──────────────────────────────
         rec = rec_engine.generate_recommendations(fault_code, payload, confidence)
 
-        # Trigger alerts if configured and severity requires it
-        alert_email = data.get("alert_email")
-        alert_phone = data.get("alert_phone")
-        if (alert_email or alert_phone) and getattr(g, "current_user", None) != "developer":
-            logged_in_email = getattr(g, "current_user", None)
-            if logged_in_email and alert_email and alert_email.strip().lower() != logged_in_email.lower():
-                if logged_in_email.lower() != "admin@nmu.edu.ng":
-                    return jsonify({"error": "Forbidden: You can only trigger alerts to your own registered email address."}), 403
-
-        if alert_email or alert_phone:
-            if rec["severity"] in ["warning", "critical"]:
-                trigger_fault_alerts(
-                    fault_name=rec["fault_name"],
-                    severity=rec["severity"],
-                    recommendations="\n".join(rec["primary_actions"]),
-                    to_email=alert_email,
-                    to_phone=alert_phone
-                )
+        # Trigger diagnostic/fault alerts to the configured recipient
+        alert_dispatch, alert_err = _handle_alert_dispatch(data, rec)
+        if alert_err:
+            return alert_err
 
         # Extract class probabilities if available
         if model is not None:
@@ -895,6 +927,7 @@ def predict():
             "suggested_procurement": procurement_info,
             "cii_emissions": cii_info,
             "ot_security": ot_security_check,
+            "alert_dispatch": alert_dispatch,
             # Rich AI recommendation fields
             "ai_recommendation": {
                 "fault_name":         rec["fault_name"],
@@ -979,24 +1012,10 @@ def recommend():
 
         rec = rec_engine.generate_recommendations(fault_code, payload, confidence)
 
-        # Trigger alerts if configured and severity requires it
-        alert_email = data.get("alert_email")
-        alert_phone = data.get("alert_phone")
-        if (alert_email or alert_phone) and getattr(g, "current_user", None) != "developer":
-            logged_in_email = getattr(g, "current_user", None)
-            if logged_in_email and alert_email and alert_email.strip().lower() != logged_in_email.lower():
-                if logged_in_email.lower() != "admin@nmu.edu.ng":
-                    return jsonify({"error": "Forbidden: You can only trigger alerts to your own registered email address."}), 403
-
-        if alert_email or alert_phone:
-            if rec["severity"] in ["warning", "critical"]:
-                trigger_fault_alerts(
-                    fault_name=rec["fault_name"],
-                    severity=rec["severity"],
-                    recommendations="\n".join(rec["primary_actions"]),
-                    to_email=alert_email,
-                    to_phone=alert_phone
-                )
+        # Trigger diagnostic/fault alerts to the configured recipient
+        alert_dispatch, alert_err = _handle_alert_dispatch(data, rec)
+        if alert_err:
+            return alert_err
 
         # Compute suggested procurement & IMO CII emissions compliance
         rul_val = rec.get("rul_info", {}).get("rul_hours", 720.0)
@@ -1027,6 +1046,7 @@ def recommend():
             "urgency_score_info": rec.get("urgency_score_info", {}),
             "suggested_procurement": procurement_info,
             "cii_emissions": cii_info,
+            "alert_dispatch": alert_dispatch,
         })
     except Exception as e:
         return jsonify({"error": str(e)}), 500

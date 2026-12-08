@@ -384,7 +384,20 @@ def test_post_diagnostic_decision_matrix(client, tech_token):
     assert len(ai["root_causes"]) >= 1
     assert "cascading_risks" in ai
 
-def test_alert_email_matching_check(client, tech_token):
+def test_alert_email_dispatch_any_recipient(client, tech_token, monkeypatch):
+    dispatched = []
+
+    def fake_trigger_fault_alerts(fault_name, severity, recommendations, to_email=None, to_phone=None):
+        dispatched.append({
+            "fault_name": fault_name,
+            "severity": severity,
+            "to_email": to_email,
+            "to_phone": to_phone,
+        })
+        return True, False
+
+    monkeypatch.setattr("app.trigger_fault_alerts", fake_trigger_fault_alerts)
+
     payload = {
         "Temperature_C": 95,
         "Pressure_psi": 120,
@@ -397,24 +410,62 @@ def test_alert_email_matching_check(client, tech_token):
         "alert_email": "sarah@nmu.edu.ng"
     }
     headers = {"Authorization": f"Bearer {tech_token}"}
-    
+
     # 1. Alerting self is allowed -> should return 200
     response = client.post("/predict", json=payload, headers=headers)
     assert response.status_code == 200
-    
+    assert response.json["alert_dispatch"]["email_sent"] is True
+    assert dispatched[-1]["to_email"] == "sarah@nmu.edu.ng"
+
     # 2. Alerting self in /recommend is allowed -> should return 200
     response = client.post("/recommend", json=payload, headers=headers)
     assert response.status_code == 200
-    
-    # 3. Alerting someone else is Forbidden -> should return 403
-    payload["alert_email"] = "stranger@nmu.edu.ng"
+    assert response.json["alert_dispatch"]["email_sent"] is True
+
+    # 3. Alerting ANY external/other valid email address is allowed -> should return 200
+    payload["alert_email"] = "external.engineer@example.com"
     response = client.post("/predict", json=payload, headers=headers)
-    assert response.status_code == 403
-    assert "Forbidden" in response.json["error"]
-    
+    assert response.status_code == 200
+    assert response.json["alert_dispatch"]["email_sent"] is True
+    assert response.json["alert_dispatch"]["recipient_email"] == "external.engineer@example.com"
+    assert dispatched[-1]["to_email"] == "external.engineer@example.com"
+
     response = client.post("/recommend", json=payload, headers=headers)
-    assert response.status_code == 403
-    assert "Forbidden" in response.json["error"]
+    assert response.status_code == 200
+    assert response.json["alert_dispatch"]["email_sent"] is True
+    assert dispatched[-1]["to_email"] == "external.engineer@example.com"
+
+    # 4. Manual diagnostic on nominal state dispatches diagnostic report, while silent background does not
+    normal_payload = {
+        "Temperature_C": 70,
+        "Pressure_psi": 100,
+        "Vibration_g": 0.02,
+        "Flow_Rate_lpm": 300,
+        "Oil_Level_pct": 60,
+        "RPM": 1500,
+        "Coolant_Leak": 0,
+        "Operating_Hours": 100,
+        "alert_email": "supervisor@company.org",
+        "manual_diagnostic": True
+    }
+    count_before = len(dispatched)
+    response = client.post("/predict", json=normal_payload, headers=headers)
+    assert response.status_code == 200
+    assert response.json["alert_dispatch"]["email_sent"] is True
+    assert len(dispatched) == count_before + 1
+    assert dispatched[-1]["to_email"] == "supervisor@company.org"
+
+    normal_payload["manual_diagnostic"] = False
+    response = client.post("/predict", json=normal_payload, headers=headers)
+    assert response.status_code == 200
+    assert response.json["alert_dispatch"]["email_attempted"] is False
+    assert len(dispatched) == count_before + 1
+
+    # 5. Malformed email address is rejected with 400
+    payload["alert_email"] = "invalid-email-address"
+    response = client.post("/predict", json=payload, headers=headers)
+    assert response.status_code == 400
+    assert "Invalid recipient email" in response.json["error"]
 
 
 def test_procurement_nominal_rul(client):

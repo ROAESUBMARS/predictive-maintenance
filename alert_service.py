@@ -40,10 +40,10 @@ def send_email_alert(to_email: str, subject: str, body: str) -> bool:
         msg.attach(MIMEText(body, 'plain'))
         
         if smtp_port == 465:
-            server = smtplib.SMTP_SSL(smtp_server, smtp_port)
+            server = smtplib.SMTP_SSL(smtp_server, smtp_port, timeout=15)
             server.login(smtp_user, smtp_pass)
         else:
-            server = smtplib.SMTP(smtp_server, smtp_port)
+            server = smtplib.SMTP(smtp_server, smtp_port, timeout=15)
             server.starttls()
             server.login(smtp_user, smtp_pass)
             
@@ -90,15 +90,21 @@ def send_sms_alert(to_phone: str, message: str) -> bool:
 
 def trigger_fault_alerts(fault_name: str, severity: str, recommendations: str, to_email: str = None, to_phone: str = None):
     """
-    Helper function to format and trigger both email and SMS alerts.
+    Helper function to format and trigger both email and SMS diagnostic/fault alerts.
     """
-    subject = f"[{severity.upper()}] Predictive Maintenance Alert: {fault_name}"
-    
-    body = f"URGENT ALERT: A {severity.upper()} fault '{fault_name}' has been detected.\n\n"
-    body += f"Recommended Actions:\n{recommendations}\n\n"
-    body += "Please inspect the equipment immediately."
-    
-    sms_body = f"{severity.upper()} Alert: {fault_name}. Action needed: {recommendations[:100]}..."
+    sev_upper = (severity or "info").upper()
+    if sev_upper in ("WARNING", "CRITICAL", "EMERGENCY"):
+        subject = f"[{sev_upper}] Predictive Maintenance Alert: {fault_name}"
+        body = f"URGENT ALERT: A {sev_upper} fault '{fault_name}' has been detected.\n\n"
+        body += f"Recommended Actions:\n{recommendations}\n\n"
+        body += "Please inspect the equipment immediately."
+        sms_body = f"{sev_upper} Alert: {fault_name}. Action needed: {recommendations[:100]}..."
+    else:
+        subject = f"[DIAGNOSTIC - {sev_upper}] Predictive Maintenance Report: {fault_name}"
+        body = f"DIAGNOSTIC REPORT: Equipment status is {sev_upper} ('{fault_name}').\n\n"
+        body += f"Recommended Actions:\n{recommendations}\n\n"
+        body += "All monitored sensor parameters have been evaluated."
+        sms_body = f"Diagnostic ({sev_upper}): {fault_name}. {recommendations[:100]}"
     
     email_success = False
     sms_success = False
