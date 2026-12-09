@@ -507,10 +507,20 @@ function attachEventListeners() {
             
             // Sync active simulation anomaly tracking
             activeSimulationAnomaly = (e.target.value === 'nominal' || e.target.value === 'normal') ? null : e.target.value;
+            if (activeSimulationAnomaly && liveToggle && liveToggle.checked && sessionStorage.getItem('auth_token')) {
+                lastDiagnosticTick = telemetryTickCounter;
+                runDiagnostic(true);
+            }
         }
     });
 
-    document.getElementById('leak-select').addEventListener('change', updateRawDataTable);
+    document.getElementById('leak-select').addEventListener('change', (e) => {
+        updateRawDataTable();
+        if (e.target.value === '1' && liveToggle && liveToggle.checked && sessionStorage.getItem('auth_token')) {
+            lastDiagnosticTick = telemetryTickCounter;
+            runDiagnostic(true);
+        }
+    });
 
     document.getElementById('run-diagnostic-btn').addEventListener('click', () => runDiagnostic());
 
@@ -1090,6 +1100,26 @@ function updateRawDataTable() {
     }
 }
 
+let lastLiveAlertKey = '';
+let lastLiveAlertTimestamp = 0;
+
+function escapeHtmlSafe(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function estimateLocalFaultKey(sensorData) {
+    if (sensorData.Coolant_Leak === 1) return 'coolant_leak';
+    if (sensorData.Oil_Level_pct < 30) return 'low_oil';
+    if (sensorData.Pressure_psi < 80) return 'pressure_failure';
+    if (sensorData.Vibration_g > 0.04) return 'high_vibration';
+    if (sensorData.Temperature_C > 88) return 'overheating';
+    return 'normal';
+}
+
 async function runDiagnostic(silent = false) {
     const data = getSensorData();
     
@@ -1098,8 +1128,24 @@ async function runDiagnostic(silent = false) {
     const phoneInput = document.getElementById('alert-phone-input');
     const emailVal = emailInput ? emailInput.value.trim() : '';
     const phoneVal = phoneInput ? phoneInput.value.trim() : '';
-    if (emailVal) data.alert_email = emailVal;
-    if (phoneVal) data.alert_phone = phoneVal;
+
+    const candidateFault = estimateLocalFaultKey(data);
+    if (candidateFault === 'normal') {
+        lastLiveAlertKey = '';
+        lastLiveAlertTimestamp = 0;
+    }
+
+    let shouldIncludeSilentAlert = true;
+    if (silent) {
+        const alertKey = `${candidateFault}:${emailVal}:${phoneVal}`;
+        const withinCooldown = (alertKey === lastLiveAlertKey) && ((Date.now() - lastLiveAlertTimestamp) < 30000);
+        shouldIncludeSilentAlert = (candidateFault !== 'normal') && !withinCooldown;
+    }
+
+    if (shouldIncludeSilentAlert) {
+        if (emailVal) data.alert_email = emailVal;
+        if (phoneVal) data.alert_phone = phoneVal;
+    }
     if (!silent) data.manual_diagnostic = true;
 
     const btn = document.getElementById('run-diagnostic-btn');
@@ -1165,10 +1211,10 @@ async function runDiagnostic(silent = false) {
             console.error("Scheduler Error:", schedErr);
         }
 
-        // Enforce minimum 4-second diagnostic display (manual runs only)
+        // Enforce minimum 1.5-second diagnostic display (manual runs only, <= 3s total)
         if (!silent) {
             const elapsed = Date.now() - startTime;
-            const remaining = 4000 - elapsed;
+            const remaining = 1500 - elapsed;
             if (remaining > 0) {
                 await new Promise(resolve => setTimeout(resolve, remaining));
             }
@@ -1191,16 +1237,21 @@ async function runDiagnostic(silent = false) {
         updateDashboard(result, schedResult);
         updateChartPoint(data.Vibration_g, data.Flow_Rate_lpm, data.Oil_Level_pct);
 
-        if (!silent && result.alert_dispatch && result.alert_dispatch.email_attempted) {
-            const safeEmail = (result.alert_dispatch.recipient_email || emailVal)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;');
+        if (result.fault_code === 0) {
+            lastLiveAlertKey = '';
+            lastLiveAlertTimestamp = 0;
+        } else if (silent && result.alert_dispatch && result.alert_dispatch.email_attempted) {
+            lastLiveAlertKey = `${candidateFault}:${emailVal}:${phoneVal}`;
+            lastLiveAlertTimestamp = Date.now();
+        }
+
+        if (result.alert_dispatch && result.alert_dispatch.email_attempted) {
+            const safeEmail = escapeHtmlSafe(result.alert_dispatch.recipient_email || emailVal);
             if (result.alert_dispatch.email_sent) {
                 showToast(`<i class="fa-solid fa-envelope-circle-check"></i> Diagnostic message dispatched to <strong>${safeEmail}</strong>`, 'success', 4500);
             } else {
-                showToast(`<i class="fa-solid fa-triangle-exclamation"></i> Diagnostic completed, but email delivery to <strong>${safeEmail}</strong> failed. Check SMTP configuration.`, 'warning', 5500);
+                const safeErr = result.alert_dispatch.email_error ? ` (${escapeHtmlSafe(result.alert_dispatch.email_error)})` : ' Check SMTP configuration.';
+                showToast(`<i class="fa-solid fa-triangle-exclamation"></i> Email delivery to <strong>${safeEmail}</strong> failed.${safeErr}`, 'warning', 6500);
             }
         }
     } catch (uiErr) {
@@ -1797,12 +1848,16 @@ function simulateLiveTelemetry() {
         update3DModelTelemetry(tempVal, vibVal, baseVib > 0.04 || baseTemp > 88 ? 1 : 0);
     }
 
-    // Evaluate background diagnostic analysis every 8 seconds to allow persistence window confirmation
-    if (telemetryTickCounter - lastDiagnosticTick >= 8) {
+    // Evaluate background diagnostic analysis every 3 seconds max for immediate alert dispatch
+    if (telemetryTickCounter - lastDiagnosticTick >= 3) {
         lastDiagnosticTick = telemetryTickCounter;
-        runDiagnostic(true); // background silent diagnostic evaluation
+        if (sessionStorage.getItem('auth_token')) {
+            runDiagnostic(true); // background silent diagnostic evaluation
+        }
     }
 }
+
+window.runDiagnostic = runDiagnostic;
 
 function updateChartPoint(vib, flow, oil) {
     if (!telemetryChart) return;

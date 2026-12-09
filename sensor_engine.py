@@ -62,8 +62,8 @@ class SensorEngine:
                     p["candidate_fault"] = cand_fault
                     p["persistence_count"] = 1
 
-                # Confirm fault only after sustained 5 consecutive ticks (5 seconds)
-                if p["persistence_count"] >= 5:
+                # Confirm fault only after sustained 3 consecutive ticks (max 3 seconds)
+                if p["persistence_count"] >= 3:
                     p["status"] = cand_status
                     p["fault"] = cand_fault
             else:

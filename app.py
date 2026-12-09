@@ -23,7 +23,7 @@ logger = logger = logging.getLogger(__name__)
 from functools import wraps
 from itsdangerous import URLSafeTimedSerializer, SignatureExpired, BadSignature
 from ai_recommendation import AIRecommendationEngine
-from alert_service import trigger_fault_alerts
+from alert_service import trigger_fault_alerts, get_last_email_error
 from maintenance_scheduler import MaintenanceScheduler
 from ot_security import ot_monitor
 import supabase_client
@@ -846,7 +846,7 @@ def _handle_alert_dispatch(data: dict, rec: dict):
     }
 
     if alert_email or alert_phone:
-        is_alert_severity = rec.get("severity") in ["warning", "critical"]
+        is_alert_severity = rec.get("severity") in ["warning", "critical", "emergency"]
         is_manual_diagnostic = bool(data.get("manual_diagnostic", False))
         if is_alert_severity or is_manual_diagnostic:
             email_ok, sms_ok = trigger_fault_alerts(
@@ -858,6 +858,8 @@ def _handle_alert_dispatch(data: dict, rec: dict):
             )
             dispatch_info["email_attempted"] = bool(alert_email)
             dispatch_info["email_sent"] = bool(email_ok)
+            if alert_email and not email_ok:
+                dispatch_info["email_error"] = get_last_email_error()
             dispatch_info["sms_attempted"] = bool(alert_phone)
             dispatch_info["sms_sent"] = bool(sms_ok)
 

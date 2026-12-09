@@ -1,10 +1,21 @@
 import os
 import smtplib
+import threading
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 import logging
 
 logger = logging.getLogger(__name__)
+_tls_state = threading.local()
+
+
+def _set_last_email_error(msg: str | None) -> None:
+    _tls_state.last_email_error = msg
+
+
+def get_last_email_error() -> str | None:
+    return getattr(_tls_state, "last_email_error", None)
+
 
 try:
     from dotenv import load_dotenv
@@ -17,7 +28,9 @@ def send_email_alert(to_email: str, subject: str, body: str) -> bool:
     Send an email alert. Uses SMTP if credentials are provided in env vars,
     otherwise defaults to a mock print statement.
     """
+    _set_last_email_error(None)
     if not to_email:
+        _set_last_email_error("No recipient email address provided.")
         return False
         
     smtp_server = (os.environ.get("SMTP_SERVER") or "").strip()
@@ -44,10 +57,10 @@ def send_email_alert(to_email: str, subject: str, body: str) -> bool:
         msg.attach(MIMEText(body, 'plain'))
         
         if smtp_port == 465:
-            server = smtplib.SMTP_SSL(smtp_server, smtp_port, timeout=5)
+            server = smtplib.SMTP_SSL(smtp_server, smtp_port, timeout=3)
             server.login(smtp_user, smtp_pass)
         else:
-            server = smtplib.SMTP(smtp_server, smtp_port, timeout=5)
+            server = smtplib.SMTP(smtp_server, smtp_port, timeout=3)
             server.starttls()
             server.login(smtp_user, smtp_pass)
             
@@ -55,7 +68,18 @@ def send_email_alert(to_email: str, subject: str, body: str) -> bool:
         server.quit()
         logger.info(f"Email alert sent to {to_email}")
         return True
+    except smtplib.SMTPAuthenticationError as e:
+        err_msg = f"SMTP authentication rejected for {smtp_user} (check SMTP_USER / Gmail App Password)."
+        _set_last_email_error(err_msg)
+        logger.error(f"Failed to send email alert: {err_msg} ({e})")
+        return False
+    except smtplib.SMTPServerDisconnected as e:
+        err_msg = f"SMTP server closed connection during authentication for {smtp_user} (verify SMTP_PASS / App Password and SMTP_PORT)."
+        _set_last_email_error(err_msg)
+        logger.error(f"Failed to send email alert: {err_msg} ({e})")
+        return False
     except Exception as e:
+        _set_last_email_error(str(e))
         logger.exception(f"Failed to send email alert: {e}")
         return False
 

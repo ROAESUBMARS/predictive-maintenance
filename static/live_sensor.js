@@ -3,6 +3,7 @@
     let eventSource = null;
     let pollingInterval = null;
     let isConnected = false;
+    let liveDiagnosticTickCount = 0;
 
     function startLiveTelemetryClient() {
         if (isConnected) return;
@@ -137,28 +138,34 @@
         const activeData = allPumpsData[activePumpId] || allPumpsData['HP-01'];
         if (!activeData) return;
 
-        // Update dashboard numeric displays
-        const tempValEl = document.getElementById('temp-val');
-        const presValEl = document.getElementById('pres-val');
-        const vibValEl  = document.getElementById('vib-val');
-        const flowValEl = document.getElementById('flow-val');
-        const oilValEl  = document.getElementById('oil-val');
-        const rpmValEl  = document.getElementById('rpm-val');
+        // Preserve user-selected fault preset if active instead of overwriting sliders
+        const presetSelect = document.getElementById('preset-select');
+        const isUserCustomPreset = presetSelect && presetSelect.value !== 'normal' && presetSelect.value !== 'nominal';
 
-        if (tempValEl) tempValEl.textContent = activeData.temp.toFixed(1);
-        if (presValEl) presValEl.textContent = activeData.pressure.toFixed(1);
-        if (vibValEl)  vibValEl.textContent  = activeData.vibration.toFixed(3);
-        if (flowValEl) flowValEl.textContent = activeData.flow.toFixed(0);
-        if (oilValEl)  oilValEl.textContent  = activeData.oil.toFixed(0);
-        if (rpmValEl)  rpmValEl.textContent  = activeData.rpm.toFixed(0);
+        if (!isUserCustomPreset) {
+            // Update dashboard numeric displays
+            const tempValEl = document.getElementById('temp-val');
+            const presValEl = document.getElementById('pres-val');
+            const vibValEl  = document.getElementById('vib-val');
+            const flowValEl = document.getElementById('flow-val');
+            const oilValEl  = document.getElementById('oil-val');
+            const rpmValEl  = document.getElementById('rpm-val');
 
-        // Update active sliders smoothly
-        setSliderIfExist('temp-slider', activeData.temp);
-        setSliderIfExist('pres-slider', activeData.pressure);
-        setSliderIfExist('vib-slider', activeData.vibration);
-        setSliderIfExist('flow-slider', activeData.flow);
-        setSliderIfExist('oil-slider', activeData.oil);
-        setSliderIfExist('rpm-slider', activeData.rpm);
+            if (tempValEl) tempValEl.textContent = activeData.temp.toFixed(1);
+            if (presValEl) presValEl.textContent = activeData.pressure.toFixed(1);
+            if (vibValEl)  vibValEl.textContent  = activeData.vibration.toFixed(3);
+            if (flowValEl) flowValEl.textContent = activeData.flow.toFixed(0);
+            if (oilValEl)  oilValEl.textContent  = activeData.oil.toFixed(0);
+            if (rpmValEl)  rpmValEl.textContent  = activeData.rpm.toFixed(0);
+
+            // Update active sliders smoothly
+            setSliderIfExist('temp-slider', activeData.temp);
+            setSliderIfExist('pres-slider', activeData.pressure);
+            setSliderIfExist('vib-slider', activeData.vibration);
+            setSliderIfExist('flow-slider', activeData.flow);
+            setSliderIfExist('oil-slider', activeData.oil);
+            setSliderIfExist('rpm-slider', activeData.rpm);
+        }
 
         // Feed telemetry chart
         if (typeof window.updateChartPoint === 'function') {
@@ -168,6 +175,15 @@
         // Feed 3D Model Telemetry if present
         if (typeof window.update3DModelTelemetry === 'function') {
             window.update3DModelTelemetry(activeData.temp, activeData.vibration, activeData.status === 'red' ? 1 : 0);
+        }
+
+        // Trigger background diagnostic & immediate alert dispatch every 3 seconds max
+        liveDiagnosticTickCount++;
+        if (liveDiagnosticTickCount >= 3) {
+            liveDiagnosticTickCount = 0;
+            if (typeof window.runDiagnostic === 'function' && sessionStorage.getItem('auth_token')) {
+                window.runDiagnostic(true);
+            }
         }
     }
 
