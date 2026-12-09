@@ -378,28 +378,7 @@ function initSharedElements() {
     });
 
     // Populate Reliability Fleet Map Elements
-    const mapContainer = document.getElementById('fleet-map');
-    mapContainer.innerHTML = '';
-    let normalCount = 0, warningCount = 0, criticalCount = 0;
-
-    PUMPS.forEach(p => {
-        if (p.status === 'green') normalCount++;
-        else if (p.status === 'yellow') warningCount++;
-        else if (p.status === 'red') criticalCount++;
-
-        const div = document.createElement('div');
-        div.className = `fleet-tile ${p.status}`;
-        div.onclick = () => showToast(`<strong>${p.name}</strong> — ${p.fault} <span style="opacity:0.7">(${p.severity})</span>`, p.status === 'red' ? 'error' : p.status === 'yellow' ? 'warning' : 'success');
-        div.innerHTML = `
-            <div>${p.status==='red'?'🔴':p.status==='yellow'?'🟡':'🟢'}</div>
-            <div class="fl-id">${p.id}</div>
-        `;
-        mapContainer.appendChild(div);
-    });
-
-    document.getElementById('fleet-normal-count').textContent = normalCount;
-    document.getElementById('fleet-warning-count').textContent = warningCount;
-    document.getElementById('fleet-critical-count').textContent = criticalCount;
+    renderFleetMap();
 
     // 2. Probability Chart (Fault Prediction Analysis Panel)
     const probCtx = document.getElementById('probabilityChart').getContext('2d');
@@ -1260,13 +1239,45 @@ async function runDiagnostic(silent = false) {
     }
 }
 
+function renderFleetMap() {
+    const mapContainer = document.getElementById('fleet-map');
+    if (!mapContainer) return;
+    mapContainer.innerHTML = '';
+    let normalCount = 0, warningCount = 0, criticalCount = 0;
+
+    PUMPS.forEach(p => {
+        if (p.status === 'green') normalCount++;
+        else if (p.status === 'yellow') warningCount++;
+        else if (p.status === 'red') criticalCount++;
+
+        const div = document.createElement('div');
+        div.className = `fleet-tile ${p.status}`;
+        div.onclick = () => showToast(`<strong>${p.name}</strong> — ${p.fault} <span style="opacity:0.7">(${p.severity})</span>`, p.status === 'red' ? 'error' : p.status === 'yellow' ? 'warning' : 'success');
+        div.innerHTML = `
+            <div>${p.status==='red'?'🔴':p.status==='yellow'?'🟡':'🟢'}</div>
+            <div class="fl-id">${p.id}</div>
+        `;
+        mapContainer.appendChild(div);
+    });
+
+    const normalEl = document.getElementById('fleet-normal-count');
+    const warningEl = document.getElementById('fleet-warning-count');
+    const criticalEl = document.getElementById('fleet-critical-count');
+    if (normalEl) normalEl.textContent = normalCount;
+    if (warningEl) warningEl.textContent = warningCount;
+    if (criticalEl) criticalEl.textContent = criticalCount;
+}
+
 function updateDashboard(result, schedResult) {
-    const ai = result.ai_recommendation;
+    const ai = result.ai_recommendation || {};
     const isOptimal = result.fault_code === 0;
+    const severityStr = result.severity || 'ok';
 
     // Topbar Backend Info
-    document.getElementById('backend-mode').textContent = result.mode === 'ml_model' ? 'ML MODEL' : 'RULE-BASED';
-    document.getElementById('confidence-val').textContent = (ai.confidence * 100).toFixed(1) + '%';
+    const backendModeEl = document.getElementById('backend-mode');
+    const confidenceValEl = document.getElementById('confidence-val');
+    if (backendModeEl) backendModeEl.textContent = result.mode === 'ml_model' ? 'ML MODEL' : 'RULE-BASED';
+    if (confidenceValEl) confidenceValEl.textContent = ((ai.confidence || 0) * 100).toFixed(1) + '%';
 
     // ENGINEER VIEW KPIs
     const urgencyInfo = ai.urgency_score_info || { urgency_score: 10, urgency_label: '10/10 (Safe)', auto_shutdown_required: false };
@@ -1303,25 +1314,27 @@ function updateDashboard(result, schedResult) {
 
     // ENGINEER VIEW Diagnostic Box
     const panel = document.getElementById('diagnostic-content');
-    if (isOptimal) {
-        panel.className = 'status-box optimal';
-        panel.innerHTML = `
-            <h4><i class="fa-solid fa-circle-check"></i> System is operating nominally.</h4>
-            <p>${result.recommendation}</p>
-        `;
-    } else {
-        panel.className = `status-box ${result.severity === 'critical' ? 'critical' : 'warning'}`;
-        const actions = ai.primary_actions.map(a => `<li>${a}</li>`).join('');
-        panel.innerHTML = `
-            <h4><i class="fa-solid fa-triangle-exclamation"></i> FAULT DETECTED: ${ai.fault_name}</h4>
-            <p>${result.recommendation}</p>
-            <div class="diag-details">
-                <strong>Severity:</strong> ${result.severity.toUpperCase()} <br/>
-                <strong>Safety Urgency:</strong> <span style="color:${urgencyInfo.urgency_score < 6 ? '#f85149' : '#f5a623'}; font-weight:700;">${urgencyInfo.urgency_label}</span> <br/>
-                <strong>Primary Actions:</strong>
-                <ul>${actions}</ul>
-            </div>
-        `;
+    if (panel) {
+        if (isOptimal) {
+            panel.className = 'status-box optimal';
+            panel.innerHTML = `
+                <h4><i class="fa-solid fa-circle-check"></i> System is operating nominally.</h4>
+                <p>${result.recommendation || ''}</p>
+            `;
+        } else {
+            panel.className = `status-box ${severityStr === 'critical' ? 'critical' : 'warning'}`;
+            const actions = (ai.primary_actions || []).map(a => `<li>${a}</li>`).join('');
+            panel.innerHTML = `
+                <h4><i class="fa-solid fa-triangle-exclamation"></i> FAULT DETECTED: ${ai.fault_name || result.fault || 'Fault'}</h4>
+                <p>${result.recommendation || ''}</p>
+                <div class="diag-details">
+                    <strong>Severity:</strong> ${severityStr.toUpperCase()} <br/>
+                    <strong>Safety Urgency:</strong> <span style="color:${urgencyInfo.urgency_score < 6 ? '#f85149' : '#f5a623'}; font-weight:700;">${urgencyInfo.urgency_label}</span> <br/>
+                    <strong>Primary Actions:</strong>
+                    <ul>${actions}</ul>
+                </div>
+            `;
+        }
     }
 
     // Render technician details too
@@ -1554,7 +1567,7 @@ function renderSchedulerView(sched) {
     const panel = document.getElementById('scheduler-content');
     if (!panel) return;
 
-    if (!sched) {
+    if (!sched || sched.error || !Array.isArray(sched.tasks)) {
         panel.className = 'status-box optimal';
         panel.innerHTML = `<p style="color:var(--text-secondary); font-size:13px; margin:0;">Run diagnostic to generate maintenance schedule.</p>`;
         return;
@@ -1643,7 +1656,7 @@ function renderReliabilitySchedulerView(sched) {
     const panel = document.getElementById('reliability-scheduler-content');
     if (!panel) return;
 
-    if (!sched) {
+    if (!sched || sched.error || !sched.maintenance_type) {
         panel.innerHTML = `<p style="color:var(--text-secondary); font-size:13px; margin:0;">No active schedule generated. Run a diagnostic in the Technician or Engineer view to evaluate equipment health.</p>`;
         return;
     }
@@ -1698,6 +1711,7 @@ function renderTechnicianView(ai, isOptimal) {
     const techStatusBox = document.getElementById('tech-status-box');
     const techTaskList = document.getElementById('tech-task-list');
     const techPartsList = document.getElementById('tech-parts-list');
+    if (!techStatusBox || !techTaskList || !techPartsList) return;
 
     if (isOptimal) {
         techStatusBox.className = 'status-box optimal';
