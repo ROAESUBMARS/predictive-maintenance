@@ -67,6 +67,9 @@ if api_password == "admin123" and not debug_mode:
 
 # Simple user database mapping emails to their registered role
 USER_DATABASE = {
+    "elizabeth@nmu.edu.ng": "tech",
+    "steven@nmu.edu.ng": "tech",
+    "tunde@nmu.edu.ng": "tech",
     "sarah@nmu.edu.ng": "tech",
     "mike@nmu.edu.ng": "tech",
     "david@nmu.edu.ng": "tech",
@@ -443,7 +446,7 @@ def generate_suggested_procurement(rul_hours: float, fault_code: int, sensor_dat
         "wo_id": wo_id,
         "title": f"Procurement & Replacement Work Order — {fault_name}",
         "priority": priority,
-        "suggested_assignee": "Tech: Sarah Jenkins",
+        "suggested_assignee": "Tech: Elizabeth",
         "target_equipment": "HPU-01 Industrial Hydraulic Power Unit Skid",
         "fault_name": fault_name,
         "fault_code": fault_code,
@@ -679,7 +682,7 @@ WORK_ORDERS_STORE = [
     {
         "wo_number": "WO-4102",
         "fault_name": "Overheating & Thermal Seal Inspection",
-        "assignee": "Tech: Sarah Jenkins",
+        "assignee": "Tech: Elizabeth",
         "priority": "Critical",
         "status": "New",
         "time_logged": "Immediate (Urgent)",
@@ -698,7 +701,7 @@ WORK_ORDERS_STORE = [
     {
         "wo_number": "WO-8992",
         "fault_name": "Bearing Replacement",
-        "assignee": "Tech: Mike Ross",
+        "assignee": "Tech: Steven",
         "priority": "High",
         "status": "In Progress",
         "time_logged": "Day 2 (14 hrs)",
@@ -718,7 +721,7 @@ WORK_ORDERS_STORE = [
     {
         "wo_number": "WO-3150",
         "fault_name": "Hydraulic Pressure & Valve Calibration",
-        "assignee": "Tech: David Chen",
+        "assignee": "Tech: Tunde",
         "priority": "Medium",
         "status": "New",
         "time_logged": "Day 1 (8 hrs)",
@@ -752,7 +755,7 @@ def create_work_order():
     data = request.get_json() or {}
     wo_number = data.get("wo_number") or data.get("id") or f"WO-{secrets.randbelow(9000) + 1000}"
     fault_name = data.get("fault_name") or data.get("fault", "General Maintenance")
-    assignee = data.get("assignee", "Tech: Sarah Jenkins")
+    assignee = data.get("assignee", "Tech: Elizabeth")
     priority = data.get("priority", "Medium")
     status = data.get("status", "New")
     time_logged = data.get("time_logged") or data.get("time", "Not started")

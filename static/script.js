@@ -93,7 +93,7 @@ let workOrders = [
     {
         id: 'WO-8992',
         fault: 'Bearing Replacement',
-        assignee: 'Tech: Mike Ross',
+        assignee: 'Tech: Steven',
         priority: 'High',
         status: 'In Progress',
         time: 'Day 2 (14 hrs)',
@@ -200,11 +200,14 @@ function enterApp(role) {
         // Identify active tech profile from login email
         const email = document.getElementById('login-email').value.trim();
         const techMap = {
-            'sarah@nmu.edu.ng': 'Sarah Jenkins',
-            'mike@nmu.edu.ng': 'Mike Ross',
-            'david@nmu.edu.ng': 'David Chen'
+            'elizabeth@nmu.edu.ng': 'Elizabeth',
+            'steven@nmu.edu.ng': 'Steven',
+            'tunde@nmu.edu.ng': 'Tunde',
+            'sarah@nmu.edu.ng': 'Elizabeth',
+            'mike@nmu.edu.ng': 'Steven',
+            'david@nmu.edu.ng': 'Tunde'
         };
-        currentTechName = techMap[email] || 'Sarah Jenkins';
+        currentTechName = techMap[email] || 'Elizabeth';
         
         document.getElementById('tech-assigned-name').innerHTML = `<i class="fa-solid fa-user"></i> Tech: ${currentTechName}`;
         document.getElementById('tech-welcome-title').textContent = `Welcome, ${currentTechName.split(' ')[0]}`;
@@ -244,7 +247,7 @@ function syncWorkOrdersFromPayload(backendWorkOrders) {
         id: w.wo_number || w.id,
         wo_number: w.wo_number || w.id,
         fault: w.fault_name || w.fault,
-        assignee: w.assignee || 'Tech: Sarah Jenkins',
+        assignee: w.assignee || 'Tech: Elizabeth',
         priority: w.priority || 'Medium',
         status: w.status || 'New',
         time: w.time_logged || w.time || 'Not started',
@@ -778,7 +781,7 @@ function openLoginModal(role) {
         rel: '📊 Reliability Authentication'
     };
     const hintMap = {
-        tech: 'Technician account pre-filled (or <code>sarah@nmu.edu.ng</code>)',
+        tech: 'Technician account pre-filled (or <code>elizabeth@nmu.edu.ng</code>)',
         eng: 'Maintenance Engineer account pre-filled (<code>eng@nmu.edu.ng</code>)',
         rel: 'Reliability Engineer account pre-filled (<code>rel@nmu.edu.ng</code>)'
     };
@@ -858,9 +861,9 @@ function renderTechRoster() {
     rosterList.innerHTML = '';
     
     const techs = [
-        { name: 'Sarah Jenkins', email: 'sarah@nmu.edu.ng' },
-        { name: 'Mike Ross', email: 'mike@nmu.edu.ng' },
-        { name: 'David Chen', email: 'david@nmu.edu.ng' }
+        { name: 'Elizabeth', email: 'elizabeth@nmu.edu.ng' },
+        { name: 'Steven', email: 'steven@nmu.edu.ng' },
+        { name: 'Tunde', email: 'tunde@nmu.edu.ng' }
     ];
     
     techs.forEach(t => {
@@ -895,11 +898,11 @@ function switchTechnicianProfile(name) {
     
     // Sync current technician email to session memory
     const emailMap = {
-        'Sarah Jenkins': 'sarah@nmu.edu.ng',
-        'Mike Ross': 'mike@nmu.edu.ng',
-        'David Chen': 'david@nmu.edu.ng'
+        'Elizabeth': 'elizabeth@nmu.edu.ng',
+        'Steven': 'steven@nmu.edu.ng',
+        'Tunde': 'tunde@nmu.edu.ng'
     };
-    const email = emailMap[name] || 'sarah@nmu.edu.ng';
+    const email = emailMap[name] || 'elizabeth@nmu.edu.ng';
     const loginEmailInput = document.getElementById('login-email');
     if (loginEmailInput) loginEmailInput.value = email;
     localStorage.setItem('nmu_login_email', email);
@@ -1454,7 +1457,7 @@ function executeAutomaticShutdown(reason) {
         workOrders.push({
             id: woNumber,
             fault: 'AUTOMATIC EMERGENCY SHUTDOWN',
-            assignee: 'Tech: Sarah Jenkins',
+            assignee: 'Tech: Elizabeth',
             priority: 'Critical',
             status: 'New',
             time: 'Just now (Tripped)',
@@ -2213,7 +2216,7 @@ function autoFillProcurementWorkOrder() {
     const hoursInput = document.getElementById('wo-est-hours');
     const daysInput = document.getElementById('wo-est-days');
 
-    if (assigneeSelect) assigneeSelect.value = swo.suggested_assignee || "Tech: Sarah Jenkins";
+    if (assigneeSelect) assigneeSelect.value = swo.suggested_assignee || "Tech: Elizabeth";
     if (prioritySelect) prioritySelect.value = swo.priority === "Critical" ? "Critical" : "High";
     if (hoursInput) hoursInput.value = swo.est_repair_hours || 4;
     if (daysInput) daysInput.value = swo.max_lead_time_days || 2;
