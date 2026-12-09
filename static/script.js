@@ -10,8 +10,8 @@ function showToast(message, type = 'info', duration = 4000) {
     const icons = { info: 'fa-circle-info', success: 'fa-circle-check', warning: 'fa-triangle-exclamation', error: 'fa-circle-xmark' };
     const colors = { info: '#58a6ff', success: '#3fb950', warning: '#f5a623', error: '#f85149' };
     const toast = document.createElement('div');
-    toast.style.cssText = `background:rgba(22,27,34,0.97);border:1px solid ${colors[type]};border-left:4px solid ${colors[type]};border-radius:10px;padding:14px 18px;display:flex;align-items:flex-start;gap:12px;box-shadow:0 8px 32px rgba(0,0,0,0.5);backdrop-filter:blur(12px);opacity:0;transform:translateX(30px);transition:all 0.3s ease;pointer-events:auto;`;
-    toast.innerHTML = `<i class="fa-solid ${icons[type]}" style="color:${colors[type]};margin-top:2px;flex-shrink:0;"></i><span style="color:#e6edf3;font-size:13px;line-height:1.5;font-family:'Inter',sans-serif;">${message}</span><button onclick="this.parentElement.remove()" style="background:none;border:none;color:#8b949e;cursor:pointer;font-size:16px;margin-left:auto;padding:0;line-height:1;flex-shrink:0;">×</button>`;
+    toast.style.cssText = `background:var(--toast-bg);border:1px solid ${colors[type]};border-left:4px solid ${colors[type]};border-radius:10px;padding:14px 18px;display:flex;align-items:flex-start;gap:12px;box-shadow:0 8px 32px rgba(0,0,0,0.35);backdrop-filter:blur(12px);opacity:0;transform:translateX(30px);transition:all 0.3s ease;pointer-events:auto;`;
+    toast.innerHTML = `<i class="fa-solid ${icons[type]}" style="color:${colors[type]};margin-top:2px;flex-shrink:0;"></i><span style="color:var(--toast-text);font-size:13px;line-height:1.5;font-family:'Inter',sans-serif;">${message}</span><button onclick="this.parentElement.remove()" style="background:none;border:none;color:var(--text-secondary);cursor:pointer;font-size:16px;margin-left:auto;padding:0;line-height:1;flex-shrink:0;">×</button>`;
     container.appendChild(toast);
     requestAnimationFrame(() => { toast.style.opacity = '1'; toast.style.transform = 'translateX(0)'; });
     setTimeout(() => { toast.style.opacity = '0'; toast.style.transform = 'translateX(30px)'; setTimeout(() => toast.remove(), 300); }, duration);
@@ -22,7 +22,7 @@ function getApiUrl(endpoint) {
     const input = document.getElementById('api-url');
     let base = input ? input.value.trim() : '';
     if (!base) {
-        base = window.location.origin;
+        base = window.location.protocol === 'file:' ? 'http://localhost:5001' : window.location.origin;
     }
     base = base.replace(/\/+$/, '');
     return base + endpoint;
@@ -129,15 +129,18 @@ document.addEventListener('DOMContentLoaded', () => {
         applyTheme(savedTheme);
     }
 
-    // Restore saved role session
+    // Restore saved role session only when a valid auth token exists in sessionStorage
     const savedRole = localStorage.getItem('nmu_active_role');
     const savedEmail = localStorage.getItem('nmu_login_email');
-    if (savedRole) {
+    const savedToken = sessionStorage.getItem('auth_token');
+    if (savedRole && savedToken) {
         if (savedEmail) {
             const loginEmail = document.getElementById('login-email');
             if (loginEmail) loginEmail.value = savedEmail;
         }
         enterApp(savedRole);
+    } else if (savedRole && !savedToken) {
+        localStorage.removeItem('nmu_active_role');
     }
 });
 
@@ -329,21 +332,22 @@ function initSharedElements() {
         chartData.datasets[1].data.push(parseFloat((310 + Math.cos(k * 0.8) * 35).toFixed(0)));
         chartData.datasets[2].data.push(parseFloat((62 + Math.sin(k * 0.5) * 12).toFixed(0)));
     }
+    const ct = getChartThemeColors();
     telemetryChart = new Chart(ctx, {
         type: 'line',
         data: chartData,
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            plugins: { legend: { labels: { color: '#8b949e' } } },
+            plugins: { legend: { labels: { color: ct.tickColor } } },
             scales: {
-                x: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' } },
+                x: { ticks: { color: ct.tickColor }, grid: { color: ct.gridColor } },
                 yVib: {
                     type: 'linear',
                     position: 'left',
                     title: { display: true, text: 'Vibration (g)', color: '#ff7b00' },
                     ticks: { color: '#ff7b00' },
-                    grid: { color: '#21262d' },
+                    grid: { color: ct.gridColor },
                     suggestedMin: 0.000,
                     suggestedMax: 0.080
                 },
@@ -414,8 +418,8 @@ function initSharedElements() {
             maintainAspectRatio: false,
             plugins: { legend: { display: false } },
             scales: {
-                x: { min: 0, max: 1, ticks: { color: '#8b949e' }, grid: { color: '#21262d' } },
-                y: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' } }
+                x: { min: 0, max: 1, ticks: { color: ct.tickColor }, grid: { color: ct.gridColor } },
+                y: { ticks: { color: ct.tickColor }, grid: { color: ct.gridColor } }
             }
         }
     });
@@ -440,8 +444,8 @@ function initSharedElements() {
             maintainAspectRatio: false,
             plugins: { legend: { display: false } },
             scales: {
-                x: { min: 0, ticks: { color: '#8b949e' }, grid: { color: '#21262d' } },
-                y: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' } }
+                x: { min: 0, ticks: { color: ct.tickColor }, grid: { color: ct.gridColor } },
+                y: { ticks: { color: ct.tickColor }, grid: { color: ct.gridColor } }
             }
         }
     });
@@ -449,7 +453,7 @@ function initSharedElements() {
 
 function initReliabilityCharts() {
     if (weibullChart) weibullChart.destroy();
-    
+    const ct = getChartThemeColors();
     const wCtx = document.getElementById('weibullChart').getContext('2d');
     weibullChart = new Chart(wCtx, {
         type: 'bar',
@@ -458,16 +462,16 @@ function initReliabilityCharts() {
             datasets: [{
                 label: 'Failure count by pump age (cycles)',
                 data: [2, 5, 9, 14, 8, 4, 1],
-                backgroundColor: '#58a6ff'
+                backgroundColor: ct.accentColor
             }]
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            plugins: { legend: { labels: { color: '#8b949e' } } },
+            plugins: { legend: { labels: { color: ct.tickColor } } },
             scales: {
-                x: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' } },
-                y: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' } }
+                x: { ticks: { color: ct.tickColor }, grid: { color: ct.gridColor } },
+                y: { ticks: { color: ct.tickColor }, grid: { color: ct.gridColor } }
             }
         }
     });
@@ -542,9 +546,9 @@ function attachEventListeners() {
                 }
                 if (statusBadge) {
                     statusBadge.textContent = 'OFF';
-                    statusBadge.style.background = 'rgba(255, 255, 255, 0.08)';
+                    statusBadge.style.background = 'var(--surface-elevated)';
                     statusBadge.style.color = 'var(--text-secondary)';
-                    statusBadge.style.border = 'none';
+                    statusBadge.style.border = '1px solid var(--card-border)';
                 }
                 showToast('⏸️ Live Telemetry Stopped', 'warning', 2000);
             }
@@ -788,6 +792,19 @@ function openLoginModal(role) {
     document.getElementById('login-password').focus();
 }
 
+function getChartThemeColors(themeOverride) {
+    const theme = themeOverride || (
+        document.body.classList.contains('theme-light')
+            ? 'light'
+            : (document.body.classList.contains('theme-high-contrast') ? 'high-contrast' : 'dark')
+    );
+    return {
+        tickColor: theme === 'light' ? '#1f2328' : (theme === 'high-contrast' ? '#ffff00' : '#8b949e'),
+        gridColor: theme === 'light' ? '#d0d7de' : (theme === 'high-contrast' ? '#ffffff' : '#21262d'),
+        accentColor: theme === 'light' ? '#0969da' : (theme === 'high-contrast' ? '#00ffff' : '#58a6ff'),
+    };
+}
+
 function applyTheme(theme) {
     localStorage.setItem('nmu_active_theme', theme);
     document.body.classList.remove('theme-light', 'theme-high-contrast');
@@ -797,8 +814,11 @@ function applyTheme(theme) {
         document.body.classList.add('theme-high-contrast');
     }
 
-    const tickColor = theme === 'light' ? '#24292f' : (theme === 'high-contrast' ? '#ffff00' : '#8b949e');
-    const gridColor = theme === 'light' ? '#d0d7de' : (theme === 'high-contrast' ? '#ffffff' : '#21262d');
+    const { tickColor, gridColor, accentColor } = getChartThemeColors(theme);
+
+    if (weibullChart && weibullChart.data && weibullChart.data.datasets[0]) {
+        weibullChart.data.datasets[0].backgroundColor = accentColor;
+    }
 
     const charts = [telemetryChart, probabilityChart, contributionsChart, weibullChart];
     charts.forEach(chart => {
@@ -844,23 +864,22 @@ function renderTechRoster() {
     ];
     
     techs.forEach(t => {
+        const isActive = t.name === currentTechName;
         const btn = document.createElement('button');
-        btn.className = `primary-btn`;
+        btn.className = isActive ? 'primary-btn' : 'primary-btn secondary-btn';
         btn.style.width = '100%';
         btn.style.textAlign = 'left';
         btn.style.padding = '10px 14px';
         btn.style.fontSize = '12px';
         btn.style.margin = '4px 0';
         
-        if (t.name === currentTechName) {
+        if (isActive) {
             btn.style.background = 'var(--accent)';
-            btn.style.color = '#000000';
+            btn.style.color = 'var(--btn-primary-text)';
             btn.style.fontWeight = '700';
             btn.style.border = '1px solid var(--accent)';
         } else {
-            btn.style.background = 'rgba(255,255,255,0.05)';
-            btn.style.color = 'var(--text-primary)';
-            btn.style.border = '1px solid var(--card-border)';
+            btn.style.fontWeight = '500';
         }
         
         btn.innerHTML = `<i class="fa-solid fa-user-gear"></i> ${t.name}`;
@@ -959,7 +978,7 @@ function renderTechWorkOrders() {
             card.innerHTML = `
                 <div style="font-weight: 700; font-size: 14px;">${wo.id}</div>
                 <div style="font-size: 11px; color: var(--text-secondary); margin: 4px 0;">${wo.fault}</div>
-                <span class="badge" style="font-size: 10px; background: rgba(255,255,255,0.05);">${wo.priority}</span>
+                <span class="badge" style="font-size: 10px; background: var(--surface-subtle); color: var(--text-primary); border: 1px solid var(--card-border);">${wo.priority}</span>
             `;
             card.addEventListener('click', () => {
                 selectTechWorkOrder(wo);
@@ -1026,7 +1045,8 @@ function selectTechWorkOrder(wo) {
                 const badge = document.createElement('span');
                 badge.className = 'badge';
                 badge.style.margin = '4px';
-                badge.style.background = 'rgba(255,255,255,0.05)';
+                badge.style.background = 'var(--surface-subtle)';
+                badge.style.color = 'var(--text-primary)';
                 badge.style.border = '1px solid var(--card-border)';
                 badge.style.padding = '6px 12px';
                 badge.textContent = part;
@@ -1090,17 +1110,32 @@ async function runDiagnostic(silent = false) {
     
     const startTime = Date.now();
     
+    let result = null;
+    let schedResult = null;
+
     try {
         const response = await authFetch(getApiUrl('/predict'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(data)
         });
-        const result = await response.json();
-        
-        if (result.error) {
-            console.error('Diagnostic error response:', result.error);
-            if (!silent) showToast(result.error, 'error', 6000);
+
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+            result = await response.json();
+        } else {
+            const rawText = await response.text();
+            const snippet = rawText.replace(/<[^>]*>/g, ' ').trim().slice(0, 120);
+            const serverMsg = `API server returned HTTP ${response.status}${snippet ? ': ' + snippet : ''}.`;
+            console.error('Non-JSON diagnostic response:', serverMsg);
+            if (!silent) showToast(serverMsg, 'error', 6000);
+            return;
+        }
+
+        if (!response.ok || (result && result.error)) {
+            const errMsg = (result && result.error) ? result.error : `API server returned HTTP ${response.status}`;
+            console.error('Diagnostic error response:', errMsg);
+            if (!silent) showToast(errMsg, 'error', 6000);
             return;
         }
 
@@ -1110,7 +1145,6 @@ async function runDiagnostic(silent = false) {
         currentDiagnosis.severity = result.severity;
 
         // Fetch maintenance schedule details
-        let schedResult = null;
         try {
             const schedResponse = await authFetch(getApiUrl('/schedule'), {
                 method: 'POST',
@@ -1121,11 +1155,13 @@ async function runDiagnostic(silent = false) {
                     operating_hours: data.Operating_Hours || 100.0
                 })
             });
-            schedResult = await schedResponse.json();
+            if (schedResponse.ok) {
+                schedResult = await schedResponse.json();
+            }
         } catch (schedErr) {
             console.error("Scheduler Error:", schedErr);
         }
-        
+
         // Enforce minimum 4-second diagnostic display (manual runs only)
         if (!silent) {
             const elapsed = Date.now() - startTime;
@@ -1134,7 +1170,21 @@ async function runDiagnostic(silent = false) {
                 await new Promise(resolve => setTimeout(resolve, remaining));
             }
         }
+    } catch (err) {
+        if (err && err.message === 'Unauthorized') return;
+        console.error('Diagnostic request exception:', err);
+        if (!silent) showToast('Error communicating with API server. Please check your connection or API Server URL in topbar.', 'error', 5000);
+        return;
+    } finally {
+        if (!silent) {
+            btn.innerHTML = '<i class="fa-solid fa-bolt"></i> Run Diagnostic';
+            if (typeof window.stopDiagnosticAnimation === 'function') {
+                window.stopDiagnosticAnimation();
+            }
+        }
+    }
 
+    try {
         updateDashboard(result, schedResult);
         updateChartPoint(data.Vibration_g, data.Flow_Rate_lpm, data.Oil_Level_pct);
 
@@ -1150,17 +1200,9 @@ async function runDiagnostic(silent = false) {
                 showToast(`<i class="fa-solid fa-triangle-exclamation"></i> Diagnostic completed, but email delivery to <strong>${safeEmail}</strong> failed. Check SMTP configuration.`, 'warning', 5500);
             }
         }
-
-    } catch (err) {
-        console.error('Diagnostic request exception:', err);
-        if (!silent) showToast('Error communicating with API server. Please check your connection or API Server URL in topbar.', 'error', 5000);
-    } finally {
-        if (!silent) {
-            btn.innerHTML = '<i class="fa-solid fa-bolt"></i> Run Diagnostic';
-            if (typeof window.stopDiagnosticAnimation === 'function') {
-                window.stopDiagnosticAnimation();
-            }
-        }
+    } catch (uiErr) {
+        console.error('Dashboard render error after diagnostic:', uiErr);
+        if (!silent) showToast('Diagnostic completed, but failed to render one or more dashboard panels.', 'warning', 5000);
     }
 }
 
@@ -1318,7 +1360,7 @@ function renderDecisionHubView(ai) {
             card.className = 'glass-card';
             card.style.padding = '12px 14px';
             card.style.border = opt.tag.includes('RECOMMENDED') ? '1px solid var(--accent)' : '1px solid var(--card-border)';
-            card.style.background = opt.tag.includes('RECOMMENDED') ? 'rgba(88, 166, 255, 0.08)' : 'rgba(255, 255, 255, 0.02)';
+            card.style.background = opt.tag.includes('RECOMMENDED') ? 'rgba(88, 166, 255, 0.08)' : 'var(--surface-subtle)';
             
             const badgeColor = opt.tag.includes('RECOMMENDED') ? 'var(--accent)' : (opt.tag.includes('SAFETY') ? '#3fb950' : '#f5a623');
             
@@ -1332,7 +1374,7 @@ function renderDecisionHubView(ai) {
             card.innerHTML = `
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
                     <strong style="font-size:13px; color:var(--text-primary);">${opt.title}</strong>
-                    <span class="badge" style="font-size:10px; background:rgba(255,255,255,0.05); color:${badgeColor}; border:1px solid ${badgeColor};">${opt.tag}</span>
+                    <span class="badge" style="font-size:10px; background:var(--surface-subtle); color:${badgeColor}; border:1px solid ${badgeColor};">${opt.tag}</span>
                 </div>
                 <p style="font-size:11.5px; color:var(--text-secondary); margin:0 0 6px 0;">${opt.tradeoff}</p>
                 <div style="display:flex; gap:16px; font-size:11px; color:var(--text-secondary); margin-bottom:8px;">
@@ -1341,7 +1383,7 @@ function renderDecisionHubView(ai) {
                     <span>Impact: <strong>${opt.production_impact}%</strong></span>
                 </div>
                 ${stepsHtml}
-                <button class="primary-btn" style="margin-top:10px; padding:6px 12px; font-size:11px; background:${opt.tag.includes('RECOMMENDED') ? 'var(--accent)' : 'rgba(255,255,255,0.1)'}; color:${opt.tag.includes('RECOMMENDED') ? '#000' : '#fff'}; font-weight:700;" onclick="applyDecisionStrategy('${opt.id}', '${encodeURIComponent(opt.title)}', '${encodeURIComponent(opt.tradeoff)}')">
+                <button class="primary-btn ${opt.tag.includes('RECOMMENDED') ? '' : 'secondary-btn'}" style="margin-top:10px; padding:6px 12px; font-size:11px; font-weight:700;" onclick="applyDecisionStrategy('${opt.id}', '${encodeURIComponent(opt.title)}', '${encodeURIComponent(opt.tradeoff)}')">
                     <i class="fa-solid fa-check"></i> Apply Decision Strategy
                 </button>
             `;
@@ -1356,7 +1398,7 @@ function renderDecisionHubView(ai) {
         if (ai.root_causes && ai.root_causes.length > 0) {
             html += `<div style="display:flex; flex-direction:column; gap:6px; margin-bottom:10px;">`;
             ai.root_causes.forEach(rc => {
-                html += `<div style="background:rgba(255,255,255,0.02); border:1px solid var(--card-border); border-radius:6px; padding:8px 10px;">
+                html += `<div class="subtle-panel" style="border-radius:6px; padding:8px 10px;">
                     <div style="display:flex; justify-content:space-between; font-weight:600; font-size:11.5px;">
                         <span>${rc.cause}</span>
                         <span style="color:var(--accent);">${rc.confidence} confidence</span>
@@ -1477,10 +1519,10 @@ function renderSchedulerView(sched) {
 
     const tasksHTML = sched.tasks.map(t => `<li><i class="fa-solid fa-check" style="color:var(--success); font-size:11px; margin-right:6px;"></i>${t}</li>`).join('');
     const partsHTML = sched.spare_parts.length > 0 
-        ? sched.spare_parts.map(p => `<span class="badge" style="margin:2px 4px 2px 0; background:rgba(255,255,255,0.05); border:1px solid var(--card-border); font-size:11px;">${p}</span>`).join('')
+        ? sched.spare_parts.map(p => `<span class="badge" style="margin:2px 4px 2px 0; background:var(--surface-subtle); color:var(--text-primary); border:1px solid var(--card-border); font-size:11px;">${p}</span>`).join('')
         : '<span style="color:var(--text-secondary); font-size:12px;">No parts required.</span>';
     const toolsHTML = sched.tools_needed.length > 0 
-        ? sched.tools_needed.map(t => `<span class="badge" style="margin:2px 4px 2px 0; background:rgba(255,255,255,0.05); border:1px solid var(--card-border); font-size:11px;">${t}</span>`).join('')
+        ? sched.tools_needed.map(t => `<span class="badge" style="margin:2px 4px 2px 0; background:var(--surface-subtle); color:var(--text-primary); border:1px solid var(--card-border); font-size:11px;">${t}</span>`).join('')
         : '<span style="color:var(--text-secondary); font-size:12px;">No specific tools.</span>';
     const staffHTML = sched.required_staff.map(s => `<li><i class="fa-solid fa-user-gear" style="color:var(--accent); font-size:11px; margin-right:6px;"></i>${s}</li>`).join('');
 
@@ -1493,7 +1535,7 @@ function renderSchedulerView(sched) {
             <span class="badge" style="background:rgba(248,81,73,0.15); color:var(--danger); border:1px solid var(--danger); font-size:11px;">Priority ${sched.priority}/10</span>
         </div>
 
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:12px; margin-bottom:16px; background:rgba(255,255,255,0.02); padding:12px; border-radius:8px; border: 1px solid var(--card-border);">
+        <div class="subtle-panel" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:12px; margin-bottom:16px; padding:12px; border-radius:8px;">
             <div style="text-align:center;">
                 <div style="font-size:10px; color:var(--text-secondary); text-transform:uppercase;">Scheduled Date</div>
                 <div style="font-size:14px; font-weight:700; color:var(--accent); margin-top:4px;">${sched.next_scheduled_date}</div>
@@ -1586,7 +1628,7 @@ function renderReliabilitySchedulerView(sched) {
             </div>
         </div>
 
-        <div class="glass-card" style="background:rgba(255,255,255,0.02); padding:16px; border:1px solid var(--card-border); margin:0;">
+        <div class="glass-card subtle-panel" style="padding:16px; margin:0;">
             <h4 style="font-size:13px; color:var(--text-primary); margin-bottom:8px;"><i class="fa-solid fa-chart-line"></i> Reliability Strategy & Prognostics</h4>
             <div style="font-size:12.5px; line-height:1.6; display:flex; flex-direction:column; gap:8px;">
                 <div><strong>Recommended Strategic Action:</strong> <span style="color:var(--accent); font-weight:600;">${sched.recommended_action}</span></div>
@@ -1760,6 +1802,7 @@ function simulateLiveTelemetry() {
 }
 
 function updateChartPoint(vib, flow, oil) {
+    if (!telemetryChart) return;
     const now = new Date();
     chartData.labels.push(now.toLocaleTimeString([], {hour12: false, second: '2-digit'}));
     chartData.datasets[0].data.push(parseFloat(vib));

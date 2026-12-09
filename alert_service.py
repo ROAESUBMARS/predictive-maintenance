@@ -20,11 +20,15 @@ def send_email_alert(to_email: str, subject: str, body: str) -> bool:
     if not to_email:
         return False
         
-    smtp_server = os.environ.get("SMTP_SERVER", "")
-    smtp_port = int(os.environ.get("SMTP_PORT", 587))
-    smtp_user = os.environ.get("SMTP_USER", "")
-    smtp_pass = os.environ.get("SMTP_PASS", "")
-    from_email = os.environ.get("SMTP_FROM", smtp_user or "alerts@predictivemaintenance.local")
+    smtp_server = (os.environ.get("SMTP_SERVER") or "").strip()
+    raw_port = (os.environ.get("SMTP_PORT") or "587").strip()
+    try:
+        smtp_port = int(raw_port)
+    except ValueError:
+        smtp_port = 587
+    smtp_user = (os.environ.get("SMTP_USER") or "").strip()
+    smtp_pass = (os.environ.get("SMTP_PASS") or "").strip()
+    from_email = (os.environ.get("SMTP_FROM") or "").strip() or smtp_user or "alerts@predictivemaintenance.local"
     
     if not (smtp_server and smtp_user and smtp_pass):
         logger.info(f"[MOCK EMAIL ALERT] To: {to_email} | Subject: {subject}")
@@ -40,10 +44,10 @@ def send_email_alert(to_email: str, subject: str, body: str) -> bool:
         msg.attach(MIMEText(body, 'plain'))
         
         if smtp_port == 465:
-            server = smtplib.SMTP_SSL(smtp_server, smtp_port, timeout=15)
+            server = smtplib.SMTP_SSL(smtp_server, smtp_port, timeout=5)
             server.login(smtp_user, smtp_pass)
         else:
-            server = smtplib.SMTP(smtp_server, smtp_port, timeout=15)
+            server = smtplib.SMTP(smtp_server, smtp_port, timeout=5)
             server.starttls()
             server.login(smtp_user, smtp_pass)
             

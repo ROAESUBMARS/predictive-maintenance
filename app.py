@@ -80,9 +80,24 @@ USER_DATABASE = {
 }
 
 # Configure CORS to restrict allowed origins (defaults to local development urls)
-allowed_origins_env = os.environ.get("ALLOWED_CORS_ORIGINS", "http://localhost:5000,http://127.0.0.1:5000,http://localhost:5001,http://127.0.0.1:5001")
+allowed_origins_env = os.environ.get(
+    "ALLOWED_CORS_ORIGINS",
+    "http://localhost:5000,http://127.0.0.1:5000,http://localhost:5001,http://127.0.0.1:5001,http://localhost:5500,http://127.0.0.1:5500"
+)
 allowed_origins = [orig.strip() for orig in allowed_origins_env.split(",") if orig.strip()]
+vercel_url = (os.environ.get("VERCEL_URL") or "").strip()
+if vercel_url:
+    vercel_origin = vercel_url if vercel_url.startswith("http") else f"https://{vercel_url}"
+    if vercel_origin not in allowed_origins:
+        allowed_origins.append(vercel_origin)
 CORS(app, resources={r"/*": {"origins": allowed_origins}})
+
+
+@app.errorhandler(500)
+def handle_internal_error(err):
+    """Return structured JSON for unexpected 500 errors so API clients never fail parsing HTML."""
+    logger.exception(f"Unhandled internal server error: {err}")
+    return jsonify({"error": "Internal server error while processing request."}), 500
 
 def require_roles(*roles):
     def decorator(f):
